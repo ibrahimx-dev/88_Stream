@@ -120,7 +120,14 @@ export interface Reel {
   instagram_account_id?: string | null;
   slack_workspace_id?: string | null;
   assigned_to?: string | null;
+  duration_seconds?: number | null;
   published_at: string;
+}
+
+export interface RetentionPoint {
+  second: number;
+  retention_pct: number;
+  label?: string;
 }
 
 export interface ReelMetric {
@@ -132,6 +139,16 @@ export interface ReelMetric {
   comments: number | null;
   shares: number | null;
   reshares?: number | null;
+  skip_rate_pct?: number | null;
+  retention_3s_pct?: number | null;
+  retention_5s_pct?: number | null;
+  retention_10s_pct?: number | null;
+  avg_watch_time_ms?: number | null;
+  total_view_time_ms?: number | null;
+  completion_rate_pct?: number | null;
+  retention_points?: RetentionPoint[] | null;
+  saved?: number | null;
+  total_interactions?: number | null;
   metric_availability?: Record<string, boolean>;
   recorded_at: string;
 }

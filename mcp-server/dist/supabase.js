@@ -228,29 +228,40 @@ export async function fetchWorkspaceReelsWithMetrics(filters = {}) {
             return { workspace, reels: [], brands, influencers };
         }
     }
-    let reelsQuery = supabase
-        .from("reels")
-        .select("id, instagram_media_id, permalink, thumbnail_url, caption, media_product_type, is_shared_to_feed, approval_status, published_at, brand_account_id, influencer_channel_id, campaign_id")
-        .eq("workspace_id", workspace.id)
-        .order("published_at", { ascending: false })
-        .limit(1000);
-    if (matchedBrandIds) {
-        reelsQuery = reelsQuery.in("brand_account_id", matchedBrandIds);
+    const buildReelsQuery = (includeCategoryCols) => {
+        const cols = includeCategoryCols
+            ? "id, instagram_media_id, permalink, thumbnail_url, caption, media_product_type, is_shared_to_feed, approval_status, published_at, brand_account_id, influencer_channel_id, campaign_id, category, category_source, category_status"
+            : "id, instagram_media_id, permalink, thumbnail_url, caption, media_product_type, is_shared_to_feed, approval_status, published_at, brand_account_id, influencer_channel_id, campaign_id";
+        let q = supabase
+            .from("reels")
+            .select(cols)
+            .eq("workspace_id", workspace.id)
+            .order("published_at", { ascending: false })
+            .limit(1000);
+        if (matchedBrandIds)
+            q = q.in("brand_account_id", matchedBrandIds);
+        if (matchedInfIds)
+            q = q.in("influencer_channel_id", matchedInfIds);
+        if (filters.start_date) {
+            q = q.gte("published_at", normalizeDateBound(filters.start_date, "start", workspace.timezone));
+        }
+        if (filters.end_date) {
+            q = q.lte("published_at", normalizeDateBound(filters.end_date, "end", workspace.timezone));
+        }
+        return q;
+    };
+    let { data: rawReels, error: reelsError } = await buildReelsQuery(true);
+    if (reelsError && reelsError.message.includes("category")) {
+        // Graceful fallback if migration 007 has not been applied to live DB yet
+        const fallback = await buildReelsQuery(false);
+        rawReels = fallback.data;
+        reelsError = fallback.error;
     }
-    if (matchedInfIds) {
-        reelsQuery = reelsQuery.in("influencer_channel_id", matchedInfIds);
-    }
-    if (filters.start_date) {
-        reelsQuery = reelsQuery.gte("published_at", normalizeDateBound(filters.start_date, "start", workspace.timezone));
-    }
-    if (filters.end_date) {
-        reelsQuery = reelsQuery.lte("published_at", normalizeDateBound(filters.end_date, "end", workspace.timezone));
-    }
-    const { data: rawReels, error: reelsError } = await reelsQuery;
     if (reelsError) {
         throw new Error(`Failed to query reels: ${reelsError.message}`);
     }
-    const reelRows = rawReels ?? [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const reelRows = (rawReels ?? []);
     if (reelRows.length === 0) {
         return { workspace, reels: [], brands, influencers };
     }
@@ -263,10 +274,35 @@ export async function fetchWorkspaceReelsWithMetrics(filters = {}) {
     if (metricsError) {
         throw new Error(`Failed to query reel_metrics: ${metricsError.message}`);
     }
-    const latestByReelId = new Map();
+    const snapshotsByReelId = new Map();
     for (const row of metricsRows ?? []) {
-        if (!latestByReelId.has(row.reel_id)) {
-            latestByReelId.set(row.reel_id, row);
+        const list = snapshotsByReelId.get(row.reel_id) ?? [];
+        list.push(row);
+        snapshotsByReelId.set(row.reel_id, list);
+    }
+    const targetAgeMs = filters.target_age_days !== undefined
+        ? filters.target_age_days * 86_400_000
+        : null;
+    const latestByReelId = new Map();
+    for (const r of reelRows) {
+        const snaps = snapshotsByReelId.get(r.id);
+        if (!snaps || snaps.length === 0)
+            continue;
+        if (targetAgeMs === null) {
+            latestByReelId.set(r.id, snaps[0]); // Already ordered recorded_at DESC
+        }
+        else {
+            const targetTs = new Date(r.published_at).getTime() + targetAgeMs;
+            let best = snaps[0];
+            let bestDiff = Math.abs(new Date(snaps[0].recorded_at).getTime() - targetTs);
+            for (let i = 1; i < snaps.length; i++) {
+                const diff = Math.abs(new Date(snaps[i].recorded_at).getTime() - targetTs);
+                if (diff < bestDiff) {
+                    best = snaps[i];
+                    bestDiff = diff;
+                }
+            }
+            latestByReelId.set(r.id, best);
         }
     }
     const enriched = reelRows.map((r) => {
@@ -313,6 +349,9 @@ export async function fetchWorkspaceReelsWithMetrics(filters = {}) {
             campaign_id: r.campaign_id,
             campaign_name: camp?.name ?? null,
             campaign_tag: camp?.campaign_tag ?? inf?.campaign_tag ?? null,
+            category: r.category ?? null,
+            category_source: r.category_source ?? null,
+            category_status: r.category_status ?? "unassigned",
             has_metrics_snapshot: Boolean(m),
             metrics: {
                 views: toNumOrNull(m?.views),

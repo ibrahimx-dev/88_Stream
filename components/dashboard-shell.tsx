@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   LayoutDashboard,
+  Sparkles,
+  Target,
   Building2,
   Users,
   Settings,
@@ -13,6 +15,8 @@ import {
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/intelligence", label: "Intelligence", icon: Sparkles },
+  { href: "/dashboard/hook-intelligence", label: "Hook Intelligence", icon: Target },
   { href: "/dashboard/brands", label: "Brand Accounts", icon: Building2 },
   { href: "/dashboard/influencers", label: "Influencer Routing", icon: Users },
   { href: "/dashboard/settings", label: "Integrations & Settings", icon: Settings },

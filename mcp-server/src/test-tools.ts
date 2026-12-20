@@ -37,7 +37,7 @@ async function main() {
     const listed = await client.listTools();
     const names = listed.tools.map((t) => t.name).sort();
     console.log("Registered tools (" + names.length + "):", names.join(", "));
-    assert.equal(names.length, 12, "Expected exactly 12 tools");
+    assert.equal(names.length, 20, "Expected exactly 20 tools");
 
     const r1 = await callTool(client, "get_reels", { brand_name: "Milkymist", limit: 3 });
     console.log("1. get_reels:", { total_matched: r1.pagination.total_matched, returned: r1.pagination.returned });
@@ -122,7 +122,38 @@ async function main() {
     assert.ok(promptRes.messages.length > 0, "Expected prompt messages");
     console.log("13. monthly_client_report prompt: OK");
 
-    console.log("\nALL 12 MCP TOOLS + PROMPT PASSED AGAINST LIVE SUPABASE!");
+    const r14 = await callTool(client, "analyze_reel_performance", {
+      brand_or_influencer: "Milkymist",
+      min_age_days: 7,
+      limit: 3,
+    });
+    console.log("14. analyze_reel_performance:", {
+      baseline: r14.baseline,
+      group_counts: r14.group_counts,
+    });
+
+    const r15 = await callTool(client, "compare_performance", {
+      entities: ["Milkymist", "cincoindia"],
+      min_age_days: 7,
+    });
+    console.log("15. compare_performance:", {
+      entities: r15.entities.map((e: { entity: string; total_reels: number }) => ({
+        entity: e.entity,
+        total_reels: e.total_reels,
+      })),
+    });
+
+    const r16 = await callTool(client, "get_monthly_trends", {
+      entity: "Milkymist",
+      months: 6,
+      min_age_days: 7,
+    });
+    console.log("16. get_monthly_trends:", {
+      trend_direction: r16.trend_direction,
+      months_analyzed: r16.months_analyzed,
+    });
+
+    console.log("\nALL 20 MCP TOOLS + PROMPT PASSED AGAINST LIVE SUPABASE!");
   } finally {
     await client.close();
   }

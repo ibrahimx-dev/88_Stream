@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerIntelligenceTools } from "./tools/intelligence-tools.js";
 import { registerMetricTools } from "./tools/metric-tools.js";
 import { registerReelsTools } from "./tools/reels-tools.js";
 import { registerSummaryTools } from "./tools/summary-tools.js";
@@ -16,6 +17,7 @@ export function create88StreamMcpServer(): McpServer {
   registerReelsTools(server);
   registerMetricTools(server);
   registerSummaryTools(server);
+  registerIntelligenceTools(server);
 
   return server;
 }

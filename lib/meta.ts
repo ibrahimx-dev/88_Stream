@@ -60,8 +60,18 @@ const ZERO_METRICS: MetricTotals = {
   reshares: 0,
 };
 
+export interface ReelRetentionInsights {
+  skip_rate_pct: number | null;
+  retention_3s_pct: number | null;
+  avg_watch_time_ms: number | null;
+  total_view_time_ms: number | null;
+  saved: number | null;
+  total_interactions: number | null;
+}
+
 export interface ReelInsightsResult {
   metrics: MetricTotals;
+  retention: ReelRetentionInsights;
   availability: Record<string, boolean>;
   warning?: string;
 }
@@ -112,9 +122,19 @@ export async function fetchReelInsights(
     reshares: false,
   };
 
+  const emptyRetention: ReelRetentionInsights = {
+    skip_rate_pct: null,
+    retention_3s_pct: null,
+    avg_watch_time_ms: null,
+    total_view_time_ms: null,
+    saved: null,
+    total_interactions: null,
+  };
+
   if (!accessToken) {
     return {
       metrics: { ...ZERO_METRICS },
+      retention: { ...emptyRetention },
       availability,
       warning: "No Meta access token configured; skipped insights fetch.",
     };
@@ -142,6 +162,7 @@ export async function fetchReelInsights(
       } else {
         return {
           metrics: { ...ZERO_METRICS },
+          retention: { ...emptyRetention },
           availability,
           warning: fallback.error ?? response.error,
         };
@@ -200,10 +221,56 @@ export async function fetchReelInsights(
       totals.comments = insightTotalComments;
     }
 
-    return { metrics: totals, availability, ...(warning ? { warning } : {}) };
+    // Fetch retention & hook insights (best-effort; unsupported metrics never fail core sync)
+    const retention: ReelRetentionInsights = { ...emptyRetention };
+    const retentionRes = await queryInsightsEndpoint(
+      instagramMediaId,
+      "reels_skip_rate,ig_reels_avg_watch_time,ig_reels_video_view_total_time,saved,total_interactions,reposts",
+      accessToken
+    );
+
+    if (retentionRes.ok) {
+      for (const entry of retentionRes.data ?? []) {
+        const name = entry.name;
+        const rawVal = entry.values?.[0]?.value;
+        const numericVal = Number(rawVal);
+        if (!Number.isFinite(numericVal) || numericVal < 0) continue;
+
+        if (name === "reels_skip_rate") {
+          const skipPct = Math.min(100, Math.max(0, Math.round(numericVal * 100) / 100));
+          retention.skip_rate_pct = skipPct;
+          retention.retention_3s_pct = Math.round((100 - skipPct) * 100) / 100;
+          availability.reels_skip_rate = true;
+          availability.retention_3s_pct = true;
+        } else if (name === "ig_reels_avg_watch_time") {
+          retention.avg_watch_time_ms = Math.round(numericVal);
+          availability.avg_watch_time_ms = true;
+        } else if (name === "ig_reels_video_view_total_time") {
+          retention.total_view_time_ms = Math.round(numericVal);
+          availability.total_view_time_ms = true;
+        } else if (name === "saved") {
+          retention.saved = Math.round(numericVal);
+          availability.saved = true;
+        } else if (name === "total_interactions") {
+          retention.total_interactions = Math.round(numericVal);
+          availability.total_interactions = true;
+        } else if (name === "reposts") {
+          totals.reshares = Math.round(numericVal);
+          availability.reshares = true;
+        }
+      }
+    }
+
+    return {
+      metrics: totals,
+      retention,
+      availability,
+      ...(warning ? { warning } : {}),
+    };
   } catch (err) {
     return {
       metrics: { ...ZERO_METRICS },
+      retention: { ...emptyRetention },
       availability,
       warning:
         err instanceof Error ? err.message : "Network error calling Meta API",
@@ -595,7 +662,7 @@ export async function syncWorkspaceMetrics(
           (brandAccountId ? brandTokenMap.get(brandAccountId) : undefined) ||
           fallbackToken;
 
-        const { metrics, availability, warning } = await fetchReelInsights(
+        const { metrics, retention, availability, warning } = await fetchReelInsights(
           reel.instagram_media_id,
           effectiveToken
         );
@@ -651,7 +718,7 @@ export async function syncWorkspaceMetrics(
           }
         }
 
-        const rowWithReshares = {
+        const fullRow = {
           reel_id: reel.id,
           views: metrics.views,
           reach: metrics.reach,
@@ -659,13 +726,25 @@ export async function syncWorkspaceMetrics(
           comments: metrics.comments,
           shares: metrics.shares,
           reshares: availability.reshares ? (metrics.reshares ?? 0) : null,
+          skip_rate_pct: retention.skip_rate_pct,
+          retention_3s_pct: retention.retention_3s_pct,
+          avg_watch_time_ms: retention.avg_watch_time_ms,
+          total_view_time_ms: retention.total_view_time_ms,
+          saved: retention.saved,
+          total_interactions: retention.total_interactions,
+          metric_availability: availability,
         };
 
         let { error: insertError } = await adminSupabase
           .from("reel_metrics")
-          .insert(rowWithReshares);
+          .insert(fullRow);
 
-        if (insertError?.message.includes("reshares")) {
+        if (
+          insertError &&
+          (insertError.message.includes("skip_rate_pct") ||
+            insertError.message.includes("avg_watch_time_ms") ||
+            insertError.message.includes("reshares"))
+        ) {
           const retry = await adminSupabase.from("reel_metrics").insert({
             reel_id: reel.id,
             views: metrics.views,
