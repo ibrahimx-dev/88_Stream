@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { requireAdminUser } from "@/lib/auth";
+import { requireAuthenticatedUser } from "@/lib/auth";
 import {
   createAdminClient,
   getOrCreateActiveWorkspace,
@@ -24,7 +24,7 @@ async function WorkspaceShell({ children }: { children: React.ReactNode }) {
     return <EnvSetupNotice />;
   }
 
-  const auth = await requireAdminUser();
+  const auth = await requireAuthenticatedUser();
   if (!auth.ok) {
     redirect("/login");
   }
@@ -35,7 +35,9 @@ async function WorkspaceShell({ children }: { children: React.ReactNode }) {
   return (
     <DashboardShell
       workspaceName={workspace.name}
-      userEmail={auth.user.email ?? undefined}
+      userEmail={auth.profile.email || undefined}
+      userName={auth.profile.full_name ?? undefined}
+      userRole={auth.profile.role}
     >
       {children}
     </DashboardShell>

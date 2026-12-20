@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireAdminUser } from "@/lib/auth";
+import { requireAuthenticatedUser } from "@/lib/auth";
 
 /**
- * Verifies whether the current Supabase session belongs to the allowed admin.
+ * Verifies the current Supabase session and returns user role & profile.
  * GET /api/auth/session
  */
 export async function GET() {
-  const auth = await requireAdminUser();
+  const auth = await requireAuthenticatedUser();
   if (!auth.ok) {
     return NextResponse.json(
       { ok: false, error: auth.error },
@@ -16,6 +16,9 @@ export async function GET() {
 
   return NextResponse.json({
     ok: true,
-    email: auth.user.email,
+    userId: auth.profile.id,
+    email: auth.profile.email,
+    full_name: auth.profile.full_name,
+    role: auth.profile.role,
   });
 }

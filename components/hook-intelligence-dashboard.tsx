@@ -157,8 +157,6 @@ export function HookIntelligenceDashboard({
 
   // Summary KPIs
   const avg3s = computeAverage(preFiltered.map(getEffective3sRetention));
-  const avg5s = computeAverage(preFiltered.map((r) => r.retention_5s_pct));
-  const avg10s = computeAverage(preFiltered.map((r) => r.retention_10s_pct));
   const avgWatchMs = computeAverage(preFiltered.map((r) => r.avg_watch_time_ms));
   const scoredCount = analyzed.filter((a) => a.hook_score !== null).length;
   const topCount = analyzed.filter((a) => a.classification === "Top Performing").length;
@@ -221,8 +219,8 @@ export function HookIntelligenceDashboard({
         </div>
       )}
 
-      {/* 6 Summary Cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 4 Summary Cards */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-medium text-slate-500">Total Reels Analyzed</p>
           <p className="mt-1 text-2xl font-bold text-slate-950">{scoredCount}</p>
@@ -230,29 +228,15 @@ export function HookIntelligenceDashboard({
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-medium text-slate-500">Avg 3s Retention</p>
-          <p className="mt-1 text-xl font-bold text-slate-950">{fmtPct(avg3s)}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Avg 5s Retention</p>
-          <p className="mt-1 text-xl font-bold text-slate-950">{fmtPct(avg5s)}</p>
-          {avg5s === null && (
-            <p className="mt-0.5 text-[10px] text-slate-400">Not exposed by IG API</p>
-          )}
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Avg 10s Retention</p>
-          <p className="mt-1 text-xl font-bold text-slate-950">{fmtPct(avg10s)}</p>
-          {avg10s === null && (
-            <p className="mt-0.5 text-[10px] text-slate-400">Not exposed by IG API</p>
-          )}
+          <p className="mt-1 text-2xl font-bold text-slate-950">{fmtPct(avg3s)}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-medium text-slate-500">Avg Watch Time</p>
-          <p className="mt-1 text-xl font-bold text-slate-950">{fmtSec(avgWatchMs)}</p>
+          <p className="mt-1 text-2xl font-bold text-slate-950">{fmtSec(avgWatchMs)}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-medium text-slate-500">Hook Success Rate</p>
-          <p className="mt-1 text-xl font-bold text-emerald-700">
+          <p className="mt-1 text-2xl font-bold text-emerald-700">
             {hookSuccessRate !== null ? `${hookSuccessRate}%` : "Unavailable"}
           </p>
         </div>
@@ -421,8 +405,6 @@ export function HookIntelligenceDashboard({
                   <th className="py-2 pr-3">Brand</th>
                   <th className="py-2 pr-3">Reels</th>
                   <th className="py-2 pr-3">Avg 3s Ret.</th>
-                  <th className="py-2 pr-3">Avg 5s Ret.</th>
-                  <th className="py-2 pr-3">Avg 10s Ret.</th>
                   <th className="py-2 pr-3">Avg Hook Score</th>
                   <th className="py-2 pr-3">Reuse %</th>
                   <th className="py-2">Common Drop-off</th>
@@ -436,8 +418,6 @@ export function HookIntelligenceDashboard({
                     </td>
                     <td className="py-2 pr-3">{b.total_reels}</td>
                     <td className="py-2 pr-3">{fmtPct(b.avg_retention_3s_pct)}</td>
-                    <td className="py-2 pr-3">{fmtPct(b.avg_retention_5s_pct)}</td>
-                    <td className="py-2 pr-3">{fmtPct(b.avg_retention_10s_pct)}</td>
                     <td className="py-2 pr-3 font-semibold">
                       {b.avg_hook_score !== null ? `${b.avg_hook_score}/100` : "Unavailable"}
                     </td>
@@ -517,21 +497,21 @@ export function HookIntelligenceDashboard({
                       <span className="font-semibold text-slate-900">{fmtPct(r3s)}</span>
                     </div>
                     <div>
-                      <span className="text-slate-500">5s Retention:</span>{" "}
-                      <span className="font-semibold text-slate-900">
-                        {fmtPct(r.retention_5s_pct)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500">10s Retention:</span>{" "}
-                      <span className="font-semibold text-slate-900">
-                        {fmtPct(r.retention_10s_pct)}
-                      </span>
-                    </div>
-                    <div>
                       <span className="text-slate-500">Avg Watch:</span>{" "}
                       <span className="font-semibold text-slate-900">
                         {fmtSec(r.avg_watch_time_ms)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Replay Ratio:</span>{" "}
+                      <span className="font-semibold text-slate-900">
+                        {item.replay_ratio !== null ? `${item.replay_ratio}x` : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Views:</span>{" "}
+                      <span className="font-semibold text-slate-900">
+                        {r.views !== null ? new Intl.NumberFormat("en-IN").format(r.views) : "—"}
                       </span>
                     </div>
                   </div>
@@ -669,22 +649,9 @@ export function HookIntelligenceDashboard({
                       </p>
                     </div>
                     <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="text-[11px] text-slate-500">5s / 10s Retention</p>
-                      <p className="text-sm font-semibold text-slate-950">
-                        {fmtPct(selectedReel.reel.retention_5s_pct)} /{" "}
-                        {fmtPct(selectedReel.reel.retention_10s_pct)}
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-slate-200 p-3">
                       <p className="text-[11px] text-slate-500">Avg Watch Time</p>
                       <p className="text-lg font-bold text-slate-950">
                         {fmtSec(selectedReel.reel.avg_watch_time_ms)}
-                      </p>
-                    </div>
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="text-[11px] text-slate-500">Completion Rate</p>
-                      <p className="text-lg font-bold text-slate-950">
-                        {fmtPct(selectedReel.reel.completion_rate_pct)}
                       </p>
                     </div>
                     <div className="rounded-lg border border-slate-200 p-3">

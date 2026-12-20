@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { SlackChannelOption, Workspace } from "@/lib/types";
-import { CheckCircle2, Loader2, RefreshCw, Save, AlertCircle } from "lucide-react";
+import type { AuthenticatedProfile, UserRole } from "@/lib/auth";
+import { CheckCircle2, Loader2, RefreshCw, Save, AlertCircle, Shield, UserCheck, UserPlus } from "lucide-react";
 
 function utcToIst24(utcTime: string): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(utcTime.trim());
@@ -44,10 +45,29 @@ function formatIstDisplay(istTime: string): string {
 
 export function SettingsClient({
   initialWorkspace,
+  currentUser,
+  initialUsers = [],
 }: {
   initialWorkspace: Workspace;
+  currentUser?: AuthenticatedProfile;
+  initialUsers?: AuthenticatedProfile[];
 }) {
   const router = useRouter();
+  const [profileName, setProfileName] = useState(currentUser?.full_name ?? "");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<string | null>(null);
+  const [users, setUsers] = useState<AuthenticatedProfile[]>(initialUsers);
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserRole, setNewUserRole] = useState<UserRole>("user");
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [createUserMsg, setCreateUserMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
   const [name, setName] = useState(initialWorkspace.name);
   const [slackBotToken, setSlackBotToken] = useState(
     initialWorkspace.slack_bot_token ?? ""
@@ -79,6 +99,91 @@ export function SettingsClient({
     ok: boolean;
     text: string;
   } | null>(null);
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileMessage(null);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ full_name: profileName }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setProfileMessage(data.error ?? "Failed to update profile.");
+      } else {
+        setProfileMessage("Profile saved.");
+        router.refresh();
+      }
+    } catch {
+      setProfileMessage("Network error saving profile.");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleCreateUser(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingUser(true);
+    setCreateUserMsg(null);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: newUserEmail,
+          password: newUserPassword,
+          full_name: newUserName,
+          role: newUserRole,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        user?: AuthenticatedProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        setCreateUserMsg({
+          type: "error",
+          text: data.error ?? "Failed to create user.",
+        });
+      } else {
+        setUsers((prev) => [...prev, data.user!]);
+        setNewUserEmail("");
+        setNewUserName("");
+        setNewUserPassword("");
+        setNewUserRole("user");
+        setCreateUserMsg({
+          type: "success",
+          text: `User ${data.user.email} created (${data.user.role}).`,
+        });
+      }
+    } catch {
+      setCreateUserMsg({ type: "error", text: "Network error creating user." });
+    } finally {
+      setCreatingUser(false);
+    }
+  }
+
+  async function handleRoleChange(targetUserId: string, role: UserRole) {
+    setUpdatingUserId(targetUserId);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_user_id: targetUserId, role }),
+      });
+      if (res.ok) {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === targetUserId ? { ...u, role } : u))
+        );
+      }
+    } finally {
+      setUpdatingUserId(null);
+    }
+  }
 
   async function fetchChannels() {
     setLoadingChannels(true);
@@ -395,6 +500,192 @@ export function SettingsClient({
           </button>
         </div>
       </form>
+
+      {currentUser && (
+        <form
+          onSubmit={handleSaveProfile}
+          className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+              <UserCheck className="h-4 w-4 text-indigo-600" />
+              Account Profile
+            </h2>
+            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold uppercase text-indigo-700">
+              {currentUser.role}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Login ID (User UUID)
+              </label>
+              <input
+                type="text"
+                readOnly
+                value={currentUser.id}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-700"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Login Email
+              </label>
+              <input
+                type="text"
+                readOnly
+                value={currentUser.email}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600">
+              Full Name
+            </label>
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder="Enter your name"
+                className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+              >
+                {savingProfile ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                Save Name
+              </button>
+            </div>
+            {profileMessage && (
+              <p className="mt-1.5 text-xs text-emerald-700">{profileMessage}</p>
+            )}
+          </div>
+        </form>
+      )}
+
+      {currentUser?.role === "admin" && (
+        <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+            <Shield className="h-4 w-4 text-indigo-600" />
+            User &amp; Role Management
+          </h2>
+
+          <form
+            onSubmit={handleCreateUser}
+            className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3"
+          >
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+              <UserPlus className="h-3.5 w-3.5 text-indigo-600" />
+              Add New User
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+              <input
+                type="text"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                placeholder="Full Name"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+              />
+              <input
+                type="email"
+                required
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                placeholder="Email (e.g. user@88gb.in)"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                placeholder="Password (min 6 chars)"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+              />
+              <div className="flex gap-2">
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as UserRole)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                >
+                  <option value="user">user</option>
+                  <option value="admin">admin</option>
+                </select>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="flex-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {creatingUser ? "Adding..." : "Add User"}
+                </button>
+              </div>
+            </div>
+            {createUserMsg && (
+              <p
+                className={`text-xs ${
+                  createUserMsg.type === "success"
+                    ? "text-emerald-700"
+                    : "text-rose-700"
+                }`}
+              >
+                {createUserMsg.text}
+              </p>
+            )}
+          </form>
+
+          {users.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-slate-900">
+                <thead className="border-b border-slate-200 font-semibold text-slate-700">
+                  <tr>
+                    <th className="py-2 pr-3">Name</th>
+                    <th className="py-2 pr-3">Email</th>
+                    <th className="py-2 pr-3">User ID</th>
+                    <th className="py-2">Role</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <td className="py-2 pr-3 font-medium">
+                        {u.full_name || "—"}
+                      </td>
+                      <td className="py-2 pr-3">{u.email}</td>
+                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-500">
+                        {u.id}
+                      </td>
+                      <td className="py-2">
+                        <select
+                          value={u.role}
+                          disabled={updatingUserId === u.id || u.id === currentUser.id}
+                          onChange={(e) =>
+                            handleRoleChange(u.id, e.target.value as UserRole)
+                          }
+                          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 disabled:opacity-50"
+                        >
+                          <option value="admin">admin</option>
+                          <option value="user">user</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

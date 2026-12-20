@@ -89,7 +89,7 @@ async function HookIntelligenceContent() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const latestMetricByReelId = new Map<string, Record<string, any>>();
   if (reelIds.length > 0) {
-    const queryMetrics = (withRetention: boolean) =>
+    const queryMetricsChunk = (chunkIds: string[], withRetention: boolean) =>
       supabase
         .from("reel_metrics")
         .select(
@@ -97,23 +97,29 @@ async function HookIntelligenceContent() {
             ? "reel_id, views, reach, likes, comments, shares, skip_rate_pct, retention_3s_pct, retention_5s_pct, retention_10s_pct, avg_watch_time_ms, total_view_time_ms, completion_rate_pct, saved, total_interactions, recorded_at"
             : "reel_id, views, reach, likes, comments, shares, recorded_at"
         )
-        .in("reel_id", reelIds)
-        .order("recorded_at", { ascending: false });
+        .in("reel_id", chunkIds)
+        .order("recorded_at", { ascending: false })
+        .limit(1000);
 
-    let { data: mRows, error: mErr } = await queryMetrics(true);
-    if (
-      mErr &&
-      (mErr.message.includes("skip_rate_pct") ||
-        mErr.message.includes("avg_watch_time_ms"))
-    ) {
-      const retry = await queryMetrics(false);
-      mRows = retry.data;
-    }
+    // Batch in chunks of 30 Reels so PostgREST's 1,000-row limit never truncates older brands
+    const CHUNK_SIZE = 30;
+    for (let i = 0; i < reelIds.length; i += CHUNK_SIZE) {
+      const chunk = reelIds.slice(i, i + CHUNK_SIZE);
+      let { data: mRows, error: mErr } = await queryMetricsChunk(chunk, true);
+      if (
+        mErr &&
+        (mErr.message.includes("skip_rate_pct") ||
+          mErr.message.includes("avg_watch_time_ms"))
+      ) {
+        const retry = await queryMetricsChunk(chunk, false);
+        mRows = retry.data;
+      }
 
-    for (const row of ((mRows ?? []) as unknown) as Array<Record<string, unknown>>) {
-      const rid = row.reel_id as string;
-      if (!latestMetricByReelId.has(rid)) {
-        latestMetricByReelId.set(rid, row);
+      for (const row of ((mRows ?? []) as unknown) as Array<Record<string, unknown>>) {
+        const rid = row.reel_id as string;
+        if (!latestMetricByReelId.has(rid)) {
+          latestMetricByReelId.set(rid, row);
+        }
       }
     }
   }

@@ -1,4 +1,7 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { requireAdminUser } from "@/lib/auth";
 import {
   createAdminClient,
   getOrCreateActiveWorkspace,
@@ -7,6 +10,12 @@ import { InfluencersClient } from "@/components/influencers-client";
 import type { InfluencerChannel } from "@/lib/types";
 
 async function InfluencersContent() {
+  await connection();
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    redirect("/dashboard");
+  }
+
   const supabase = createAdminClient();
   const workspace = await getOrCreateActiveWorkspace(supabase);
 

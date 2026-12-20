@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { requireAuthenticatedUser } from "@/lib/auth";
 import {
   createAdminClient,
   getOrCreateActiveWorkspace,
@@ -25,6 +26,8 @@ function formatNumber(n: number): string {
 
 async function OverviewContent() {
   await connection();
+  const auth = await requireAuthenticatedUser();
+  const isAdmin = auth.ok && auth.profile.role === "admin";
   const supabase = createAdminClient();
   const workspace = await getOrCreateActiveWorkspace(supabase);
 
@@ -270,7 +273,7 @@ async function OverviewContent() {
             <span className="font-medium text-slate-700">{workspace.name}</span>.
           </p>
         </div>
-        <OverviewActions />
+        {isAdmin && <OverviewActions />}
       </div>
 
       {/* ── KPI summary cards + Reels grid ── */}

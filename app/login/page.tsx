@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 const ACCESS_DENIED_MESSAGE =
-  "Access denied. This dashboard is restricted to the admin account only.";
+  "Access denied. Please sign in with a valid account.";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -47,19 +47,7 @@ export default function LoginPage() {
         return;
       }
 
-      // Optional client-side check if NEXT_PUBLIC_ADMIN_EMAIL is configured
-      const clientAdminEmail =
-        process.env.NEXT_PUBLIC_ADMIN_EMAIL?.trim().toLowerCase();
-      if (
-        clientAdminEmail &&
-        data.user.email?.toLowerCase() !== clientAdminEmail
-      ) {
-        await supabase.auth.signOut();
-        setError(ACCESS_DENIED_MESSAGE);
-        return;
-      }
-
-      // Authoritative server-side check against process.env.ADMIN_EMAIL
+      // Authoritative server-side session & role check
       const sessionRes = await fetch("/api/auth/session", {
         method: "GET",
         cache: "no-store",

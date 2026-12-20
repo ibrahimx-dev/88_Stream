@@ -440,16 +440,35 @@ export async function fetchWorkspaceReelsWithMetrics(
   }
 
   const reelIds = reelRows.map((r) => r.id);
-  const { data: metricsRows, error: metricsError } = await supabase
-    .from("reel_metrics")
-    .select(
-      "reel_id, views, reach, likes, comments, shares, recorded_at, metric_availability"
-    )
-    .in("reel_id", reelIds)
-    .order("recorded_at", { ascending: false });
+  type RawMetric = {
+    reel_id: string;
+    views: number | null;
+    reach: number | null;
+    likes: number | null;
+    comments: number | null;
+    shares: number | null;
+    recorded_at: string;
+    metric_availability: Record<string, boolean> | null;
+  };
+  const metricsRows: RawMetric[] = [];
+  const CHUNK_SIZE = 30;
+  for (let i = 0; i < reelIds.length; i += CHUNK_SIZE) {
+    const chunk = reelIds.slice(i, i + CHUNK_SIZE);
+    const { data: chunkRows, error: metricsError } = await supabase
+      .from("reel_metrics")
+      .select(
+        "reel_id, views, reach, likes, comments, shares, recorded_at, metric_availability"
+      )
+      .in("reel_id", chunk)
+      .order("recorded_at", { ascending: false })
+      .limit(1000);
 
-  if (metricsError) {
-    throw new Error(`Failed to query reel_metrics: ${metricsError.message}`);
+    if (metricsError) {
+      throw new Error(`Failed to query reel_metrics: ${metricsError.message}`);
+    }
+    if (chunkRows) {
+      metricsRows.push(...(chunkRows as RawMetric[]));
+    }
   }
 
   type SnapshotRow = {

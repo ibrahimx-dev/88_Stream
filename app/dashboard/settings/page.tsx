@@ -1,34 +1,35 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { requireAdminUser, type AuthenticatedProfile } from "@/lib/auth";
 import {
   createAdminClient,
   getOrCreateActiveWorkspace,
 } from "@/lib/supabase/admin";
 import { SettingsClient } from "@/components/settings-client";
-import { BrandsManager } from "@/components/brands-manager";
-import type { Brand } from "@/lib/types";
 
 async function SettingsContent() {
+  await connection();
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    redirect("/dashboard");
+  }
+
   const supabase = createAdminClient();
   const workspace = await getOrCreateActiveWorkspace(supabase);
 
-  const { data: brandRows } = await supabase
-    .from("brand_accounts")
-    .select("*")
-    .eq("workspace_id", workspace.id)
-    .order("created_at", { ascending: false });
-
-  const brands: Brand[] = (brandRows ?? []).map((row) => {
-    const { meta_access_token, ...rest } = row as Record<string, unknown>;
-    return {
-      ...(rest as Omit<Brand, "has_meta_token">),
-      has_meta_token: Boolean(meta_access_token),
-    };
-  });
+  const { data: userRows } = await supabase
+    .from("profiles")
+    .select("id, email, full_name, role, created_at")
+    .order("created_at", { ascending: true });
 
   return (
     <div className="space-y-8">
-      <SettingsClient initialWorkspace={workspace} />
-      <BrandsManager initialBrands={brands} />
+      <SettingsClient
+        initialWorkspace={workspace}
+        currentUser={auth.profile}
+        initialUsers={(userRows ?? []) as AuthenticatedProfile[]}
+      />
     </div>
   );
 }

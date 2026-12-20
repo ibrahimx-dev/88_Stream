@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -14,31 +15,45 @@ import {
 } from "lucide-react";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/intelligence", label: "Intelligence", icon: Sparkles },
-  { href: "/dashboard/hook-intelligence", label: "Hook Intelligence", icon: Target },
-  { href: "/dashboard/brands", label: "Brand Accounts", icon: Building2 },
-  { href: "/dashboard/influencers", label: "Influencer Routing", icon: Users },
-  { href: "/dashboard/settings", label: "Integrations & Settings", icon: Settings },
+  { href: "/dashboard", label: "Overview", icon: LayoutDashboard, adminOnly: false },
+  { href: "/dashboard/intelligence", label: "Intelligence", icon: Sparkles, adminOnly: false },
+  { href: "/dashboard/hook-intelligence", label: "Hook Intelligence", icon: Target, adminOnly: false },
+  { href: "/dashboard/brands", label: "Brand Accounts", icon: Building2, adminOnly: true },
+  { href: "/dashboard/influencers", label: "Influencer Routing", icon: Users, adminOnly: true },
+  { href: "/dashboard/settings", label: "Integrations & Settings", icon: Settings, adminOnly: true },
 ];
 
 export function DashboardShell({
   children,
   workspaceName,
   userEmail,
+  userName,
+  userRole = "user",
 }: {
   children: React.ReactNode;
   workspaceName?: string;
   userEmail?: string;
+  userName?: string;
+  userRole?: "admin" | "user";
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.adminOnly || userRole === "admin"
+  );
 
   async function handleSignOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -61,16 +76,17 @@ export function DashboardShell({
           </Link>
           <button
             type="button"
+            disabled={signingOut}
             onClick={handleSignOut}
-            className="inline-flex md:hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            className="inline-flex md:hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Sign Out
+            {signingOut ? "Signing out..." : "Logout"}
           </button>
         </div>
 
         <nav className="flex md:flex-col gap-1 p-3 overflow-x-auto">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active =
               item.href === "/dashboard"
@@ -94,19 +110,40 @@ export function DashboardShell({
           })}
         </nav>
 
-        {userEmail && (
-          <div className="mt-auto hidden md:block border-t border-slate-200 p-4">
-            <p className="truncate text-xs text-slate-500 mb-2">{userEmail}</p>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign Out
-            </button>
-          </div>
-        )}
+        <div className="mt-auto hidden md:block border-t border-slate-200 p-4">
+          {(userName || userEmail) && (
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                {userName && (
+                  <p className="truncate text-xs font-semibold text-slate-900">
+                    {userName}
+                  </p>
+                )}
+                {userEmail && (
+                  <p className="truncate text-xs text-slate-500">{userEmail}</p>
+                )}
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                  userRole === "admin"
+                    ? "bg-indigo-50 text-indigo-700"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {userRole}
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={handleSignOut}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 transition-colors"
+          >
+            <LogOut className="h-4 w-4" />
+            {signingOut ? "Signing out..." : "Logout"}
+          </button>
+        </div>
       </aside>
 
       {/* Main Content */}
